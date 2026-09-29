@@ -3,6 +3,7 @@ package com.mausamplus.app.webview
 import android.content.Context
 import android.net.Uri
 import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -12,7 +13,8 @@ class MausamWebChromeClient(
     private val context: Context,
     private val onProgressUpdate: (progress: Int) -> Unit,
     private val onRequestGeolocation: (origin: String, callback: GeolocationPermissions.Callback) -> Unit,
-    private val onOpenFileChooser: (filePathCallback: ValueCallback<Array<Uri>>?, fileChooserParams: FileChooserParams?) -> Boolean
+    private val onOpenFileChooser: (filePathCallback: ValueCallback<Array<Uri>>?, fileChooserParams: FileChooserParams?) -> Boolean,
+    private val onRequestPermission: (request: PermissionRequest) -> Unit
 ) : WebChromeClient() {
 
     override fun onProgressChanged(view: WebView?, newProgress: Int) {
@@ -26,7 +28,6 @@ class MausamWebChromeClient(
     ) {
         if (origin == null || callback == null) return
 
-        // Restrict geolocation permission strictly to trusted MAUSAM+ domain
         val isTrustedOrigin = origin.contains(BuildConfig.MAUSAM_DOMAIN, ignoreCase = true) ||
                 origin.contains("vercel.app", ignoreCase = true)
 
@@ -44,5 +45,10 @@ class MausamWebChromeClient(
         fileChooserParams: FileChooserParams?
     ): Boolean {
         return onOpenFileChooser(filePathCallback, fileChooserParams)
+    }
+
+    override fun onPermissionRequest(request: PermissionRequest?) {
+        if (request == null) return
+        onRequestPermission(request)
     }
 }

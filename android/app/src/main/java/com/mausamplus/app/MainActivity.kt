@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -52,6 +53,9 @@ class MainActivity : AppCompatActivity() {
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
 
+    // Audio Permission Request state
+    private var pendingAudioWebPermissionRequest: PermissionRequest? = null
+
     // File Chooser state
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var cameraPhotoUri: Uri? = null
@@ -59,6 +63,7 @@ class MainActivity : AppCompatActivity() {
     // Launchers
     private lateinit var locationPermissionLauncher: ActivityResultLauncher<Array<String>>
     private lateinit var notificationPermissionLauncher: ActivityResultLauncher<String>
+    private lateinit var audioPermissionLauncher: ActivityResultLauncher<String>
     private lateinit var fileChooserLauncher: ActivityResultLauncher<Intent>
 
     // Profile & View Selector State
@@ -112,7 +117,7 @@ class MainActivity : AppCompatActivity() {
         // 5. Configure WebView
         setupWebView(savedInstanceState)
 
-        // 6. Setup Popup Controls & Profile/View Selectors
+        // 6. Setup Native Popup Controls & Profile/View Selectors
         setupNativePopupControls()
 
         // 7. Setup Interactions, Network Monitor & Back Button
@@ -135,8 +140,8 @@ class MainActivity : AppCompatActivity() {
         updateProfileSelectionUI(activeProfile)
         updateViewSelectionUI(activeView)
 
-        // FAB Menu button click toggle
-        binding.fabMenu.setOnClickListener {
+        // Top Toolbar Menu button click toggle
+        binding.btnMenu.setOnClickListener {
             togglePopupOverlay()
         }
 
@@ -212,6 +217,7 @@ class MainActivity : AppCompatActivity() {
         activeProfile = profile
         sharedPreferences.edit().putString(KEY_PROFILE, profile).apply()
         updateProfileSelectionUI(profile)
+        triggerWebsiteProfile(profile)
 
         val profileName = when (profile) {
             PROFILE_TRAVELLER -> "Traveller"
@@ -226,6 +232,13 @@ class MainActivity : AppCompatActivity() {
         activeView = view
         sharedPreferences.edit().putString(KEY_VIEW, view).apply()
         updateViewSelectionUI(view)
+
+        val tabId = when (view) {
+            VIEW_HEAT_HEALTH -> "intelligence"
+            VIEW_MAP -> "gis"
+            else -> "dashboard"
+        }
+        triggerWebsiteTab(tabId)
 
         val viewName = when (view) {
             VIEW_HEAT_HEALTH -> "Heat Health"
@@ -274,6 +287,102 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ==========================================
+    // JS Injection & Website Control Handlers
+    // ==========================================
+    private fun injectHideWebsiteControlsScript() {
+        val jsCssScript = """
+            (function() {
+                var styleId = 'android-hide-nav-style';
+                if (!document.getElementById(styleId)) {
+                    var style = document.createElement('style');
+                    style.id = styleId;
+                    style.innerHTML = 'header div.mt-3.pt-2-5, header div[class*="border-t"][class*="flex-col"], header div[class*="border-t"][class*="justify-between"] { display: none !important; }';
+                    (document.head || document.documentElement).appendChild(style);
+                }
+                
+                if (!window.androidNavObserver) {
+                    window.androidNavObserver = new MutationObserver(function() {
+                        var lowerNav = document.querySelector('header div.mt-3.pt-2-5') || document.querySelector('header div[class*="border-t"][class*="flex-col"]');
+                        if (lowerNav && lowerNav.style.display !== 'none') {
+                            lowerNav.style.setProperty('display', 'none', 'important');
+                        }
+                    });
+                    var header = document.querySelector('header');
+                    if (header) {
+                        window.androidNavObserver.observe(header, { childList: true, subtree: true });
+                    }
+                }
+            })();
+        """.trimIndent()
+
+        binding.webView.evaluateJavascript(jsCssScript, null)
+    }
+
+    private fun triggerWebsiteTab(tabId: String) {
+        val jsTabScript = """
+            (function(targetTab) {
+                var navButtons = document.querySelectorAll('header nav button');
+                var tabMap = { 'dashboard': 0, 'intelligence': 1, 'gis': 2, 'municipal': 3 };
+                var idx = tabMap[targetTab];
+                if (navButtons && navButtons[idx]) {
+                    navButtons[idx].click();
+                    return 'CLICKED_INDEX';
+                }
+                for (var i = 0; i < navButtons.length; i++) {
+                    var txt = navButtons[i].textContent.toLowerCase();
+                    if ((targetTab === 'dashboard' && (txt.includes('weather') || txt.includes('dashboard') || txt.includes('मौसम'))) ||
+                        (targetTab === 'intelligence' && (txt.includes('heat') || txt.includes('intelligence') || txt.includes('तापमान'))) ||
+                        (targetTab === 'gis' && (txt.includes('map') || txt.includes('gis') || txt.includes('नक्शा')))) {
+                        navButtons[i].click();
+                        return 'CLICKED_TEXT';
+                    }
+                }
+                return 'NOT_FOUND';
+            })('$tabId');
+        """.trimIndent()
+
+        binding.webView.evaluateJavascript(jsTabScript, null)
+    }
+
+    private fun triggerWebsiteProfile(profileId: String) {
+        val jsProfileScript = """
+            (function(targetProf) {
+                var profMap = { 'DEFAULT': 0, 'TRAVELLER': 1, 'FARMER': 2, 'CUSTOM': 3 };
+                var profileButtons = document.querySelectorAll('header div.rounded-2xl button, header div[class*="rounded-2xl"] button');
+                var idx = profMap[targetProf];
+                if (profileButtons && profileButtons[idx]) {
+                    profileButtons[idx].click();
+                    return 'CLICKED_INDEX';
+                }
+                for (var i = 0; i < profileButtons.length; i++) {
+                    var txt = profileButtons[i].textContent.toUpperCase();
+                    if (txt.includes(targetProf)) {
+                        profileButtons[i].click();
+                        return 'CLICKED_TEXT';
+                    }
+                }
+                try {
+                    localStorage.setItem('mausam_plus_active_profile', targetProf);
+                    window.dispatchEvent(new Event('storage'));
+                } catch(e) {}
+                return 'FALLBACK';
+            })('$profileId');
+        """.trimIndent()
+
+        binding.webView.evaluateJavascript(jsProfileScript, null)
+    }
+
+    private fun applyInitialSavedStateToWebsite() {
+        val tabId = when (activeView) {
+            VIEW_HEAT_HEALTH -> "intelligence"
+            VIEW_MAP -> "gis"
+            else -> "dashboard"
+        }
+        triggerWebsiteTab(tabId)
+        triggerWebsiteProfile(activeProfile)
+    }
+
+    // ==========================================
     // WebView Setup & Handlers
     // ==========================================
     private fun setupWebView(savedInstanceState: Bundle?) {
@@ -291,6 +400,7 @@ class MainActivity : AppCompatActivity() {
         settings.allowContentAccess = false
         settings.useWideViewPort = true
         settings.loadWithOverviewMode = true
+        settings.mediaPlaybackRequiresUserGesture = false
 
         // Zoom Controls
         settings.setSupportZoom(true)
@@ -314,6 +424,10 @@ class MainActivity : AppCompatActivity() {
                 hideLoadingOverlay()
                 binding.swipeRefreshLayout.isRefreshing = false
                 binding.topProgressIndicator.visibility = View.GONE
+
+                // Inject CSS to hide website controls & apply saved initial state
+                injectHideWebsiteControlsScript()
+                applyInitialSavedStateToWebsite()
             },
             onErrorReceived = { errorMsg ->
                 showNetworkError(errorMsg)
@@ -336,6 +450,9 @@ class MainActivity : AppCompatActivity() {
             },
             onOpenFileChooser = { callback, params ->
                 handleShowFileChooser(callback, params)
+            },
+            onRequestPermission = { request ->
+                handleWebPermissionRequest(request)
             }
         )
 
@@ -350,6 +467,46 @@ class MainActivity : AppCompatActivity() {
                 showNetworkError("No Internet Connection")
             }
         }
+    }
+
+    // ==========================================
+    // Web Permissions (Microphone / Audio Capture)
+    // ==========================================
+    private fun handleWebPermissionRequest(request: PermissionRequest) {
+        val resources = request.resources ?: return
+        var isAudioRequest = false
+        for (res in resources) {
+            if (res == PermissionRequest.RESOURCE_AUDIO_CAPTURE) {
+                isAudioRequest = true
+                break
+            }
+        }
+
+        if (isAudioRequest) {
+            if (PermissionUtils.hasAudioPermission(this)) {
+                request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+            } else {
+                pendingAudioWebPermissionRequest = request
+                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        } else {
+            // Do not grant unrelated dangerous permissions
+            request.deny()
+        }
+    }
+
+    private fun showMicrophoneSettingsDialog() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Microphone Permission Required")
+            .setMessage("MAUSAM MITRA AI requires microphone access for voice input. Please enable microphone permission in App Settings.")
+            .setPositiveButton(getString(R.string.settings)) { _, _ ->
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                }
+                startActivity(intent)
+            }
+            .setNegativeButton(getString(R.string.cancel), null)
+            .show()
     }
 
     private fun setupUIInteractions() {
@@ -511,6 +668,26 @@ class MainActivity : AppCompatActivity() {
         notificationPermissionLauncher = registerForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) { /* Granted or denied handling */ }
+
+        audioPermissionLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { isGranted ->
+            val pendingRequest = pendingAudioWebPermissionRequest
+            if (pendingRequest != null) {
+                if (isGranted) {
+                    pendingRequest.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                    Toast.makeText(this, "Microphone enabled", Toast.LENGTH_SHORT).show()
+                } else {
+                    pendingRequest.deny()
+                    if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) {
+                        showMicrophoneSettingsDialog()
+                    } else {
+                        Toast.makeText(this, "Microphone permission is required for voice input", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                pendingAudioWebPermissionRequest = null
+            }
+        }
     }
 
     private fun showSettingsDialog() {
