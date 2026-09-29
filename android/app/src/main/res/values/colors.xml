@@ -1,14 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Brand Primary Palette -->
     <color name="brand_primary">#863BFF</color>
     <color name="brand_primary_dark">#6D28D9</color>
+    <color name="brand_primary_light">#F3E8FF</color>
     <color name="brand_sky">#0284C7</color>
+    <color name="brand_sky_light">#E0F2FE</color>
     <color name="brand_teal">#0F766E</color>
+    
+    <!-- Background & Surface -->
     <color name="bg_light">#F8FAFC</color>
     <color name="surface_light">#FFFFFF</color>
+    <color name="card_stroke">#E2E8F0</color>
+    
+    <!-- Typography -->
     <color name="text_primary">#0F172A</color>
     <color name="text_secondary">#475569</color>
+    <color name="text_muted">#94A3B8</color>
+    
+    <!-- Status & Badges -->
+    <color name="status_green_bg">#DCFCE7</color>
+    <color name="status_green_text">#15803D</color>
+    <color name="status_amber_bg">#FEF3C7</color>
+    <color name="status_amber_text">#B45309</color>
+    <color name="status_red_bg">#FEE2E2</color>
+    <color name="status_red_text">#B91C1C</color>
+    
+    <!-- Splash & Utility -->
     <color name="splash_bg">#0F172A</color>
     <color name="error_red">#EF4444</color>
     <color name="divider_color">#E2E8F0</color>
+    <color name="navigation_selected_bg">#EDE9FE</color>
 </resources>
