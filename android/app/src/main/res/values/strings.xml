@@ -6,46 +6,21 @@
     <string name="check_connection">Please check your internet connection and try again.</string>
     <string name="retry">Retry</string>
 
-    <!-- Navigation & Titles -->
-    <string name="tab_dashboard">Dashboard</string>
-    <string name="tab_web">MAUSAM+ Web</string>
-    <string name="dashboard_title">Native Control Center</string>
-    <string name="dashboard_subtitle">System health, permissions &amp; settings</string>
-    <string name="launch_web_app">Launch MAUSAM+ App</string>
-    <string name="quick_actions">Quick Actions</string>
-    
-    <!-- Status Card Labels -->
-    <string name="status_overview">App &amp; Network Status</string>
-    <string name="status_network">Network Status</string>
-    <string name="status_online">Online (Connected)</string>
-    <string name="status_offline">Offline (No Connection)</string>
-    <string name="status_webview">WebView Connection</string>
-    <string name="status_webview_desc">HTTPS Secured Connection</string>
+    <!-- Controls & Popup Titles -->
+    <string name="controls_title">App Settings</string>
+    <string name="section_profile">PROFILE</string>
+    <string name="section_view">VIEW</string>
 
-    <!-- Permission Labels -->
-    <string name="permissions_overview">System Permissions</string>
-    <string name="perm_location_title">Location Access</string>
-    <string name="perm_location_granted">Granted (Hyperlocal Active)</string>
-    <string name="perm_location_denied">Permission Required</string>
-    <string name="perm_notifications_title">Severe Alert Notifications</string>
-    <string name="perm_notifications_granted">Enabled (Push Ready)</string>
-    <string name="perm_notifications_denied">Alerts Disabled</string>
-    <string name="btn_grant">Grant Access</string>
-    <string name="btn_enable">Enable</string>
+    <!-- Profile Options -->
+    <string name="profile_default">Default</string>
+    <string name="profile_traveller">Traveller</string>
+    <string name="profile_farmer">Farmer</string>
+    <string name="profile_custom">Custom</string>
 
-    <!-- Native Toggle Settings -->
-    <string name="settings_toggles">Native App Settings</string>
-    <string name="toggle_desktop_title">Desktop Site Mode</string>
-    <string name="toggle_desktop_desc">Force full desktop browser experience inside WebView</string>
-    <string name="toggle_datasaver_title">Data Saver Mode</string>
-    <string name="toggle_datasaver_desc">Optimize image prefetching &amp; cache usage</string>
-    <string name="toggle_notifications_title">Severe Weather Push Alerts</string>
-    <string name="toggle_notifications_desc">Receive instant alerts for heat stress &amp; storms</string>
-    
-    <!-- About Section -->
-    <string name="about_title">About MAUSAM+</string>
-    <string name="about_version">Version 1.0.0 (Native Android Shell)</string>
-    <string name="about_desc">MAUSAM+ provides AI-powered hyperlocal weather forecasting, Wet Bulb Globe Temperature (WBGT) heat stress risk modeling, and real-time severe weather alerts.</string>
+    <!-- View Options -->
+    <string name="view_weather">Weather</string>
+    <string name="view_heat_health">Heat Health</string>
+    <string name="view_map">Map</string>
 
     <!-- Dialogs -->
     <string name="exit_title">Exit MAUSAM+?</string>
@@ -57,10 +32,8 @@
     <!-- Location Rationale -->
     <string name="location_rationale_title">Location Access Required</string>
     <string name="location_rationale_message">MAUSAM+ requires location access to deliver hyper-local weather forecasts, heat wave alerts, and local air quality intelligence. Your location is strictly used for MAUSAM+ services and never shared with third parties.</string>
-
     <string name="location_disabled_title">Location Services Disabled</string>
     <string name="location_disabled_message">Please turn on Location Services (GPS) in your device settings to view local weather data.</string>
-
     <string name="location_denied_permanent">Location permission is required for hyper-local weather alerts. Please enable it in App Settings.</string>
 
     <!-- Notification Channels -->

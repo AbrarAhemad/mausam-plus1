@@ -28,6 +28,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.mausamplus.app.databinding.ActivityMainBinding
 import com.mausamplus.app.network.NetworkMonitor
@@ -60,25 +61,34 @@ class MainActivity : AppCompatActivity() {
     private lateinit var notificationPermissionLauncher: ActivityResultLauncher<String>
     private lateinit var fileChooserLauncher: ActivityResultLauncher<Intent>
 
-    // Navigation View State
-    private var isWebViewLoaded = false
+    // Profile & View Selector State
+    private var activeProfile: String = PROFILE_DEFAULT
+    private var activeView: String = VIEW_WEATHER
 
     companion object {
         private const val PREFS_NAME = "mausam_settings"
-        private const val KEY_DESKTOP_MODE = "key_desktop_mode"
-        private const val KEY_DATA_SAVER = "key_data_saver"
-        private const val KEY_PUSH_ALERTS = "key_push_alerts"
-        private const val DESKTOP_USER_AGENT =
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+        private const val KEY_PROFILE = "selected_profile"
+        private const val KEY_VIEW = "selected_view"
+
+        // Profile Options
+        const val PROFILE_DEFAULT = "DEFAULT"
+        const val PROFILE_TRAVELLER = "TRAVELLER"
+        const val PROFILE_FARMER = "FARMER"
+        const val PROFILE_CUSTOM = "CUSTOM"
+
+        // View Options
+        const val VIEW_WEATHER = "WEATHER"
+        const val VIEW_HEAT_HEALTH = "HEAT_HEALTH"
+        const val VIEW_MAP = "MAP"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // 1. Install Android 12+ Splash Screen
+        // 1. Install Splash Screen
         installSplashScreen()
 
         super.onCreate(savedInstanceState)
 
-        // 2. Setup ViewBinding and Window Insets (Edge-to-Edge)
+        // 2. ViewBinding and Edge-to-Edge window setup
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -90,7 +100,7 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        // 3. Initialize Services & Preferences
+        // 3. Services & Shared Preferences Initialization
         networkMonitor = NetworkMonitor(this)
         notificationHelper = NotificationHelper(this)
         sharedPreferences = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -102,198 +112,169 @@ class MainActivity : AppCompatActivity() {
         // 5. Configure WebView
         setupWebView(savedInstanceState)
 
-        // 6. Setup Native Toggles & Dashboard Controls
-        setupNativeToggles()
-        setupNativeNavigation()
+        // 6. Setup Popup Controls & Profile/View Selectors
+        setupNativePopupControls()
 
-        // 7. Configure Swipe Refresh & Retry Button
+        // 7. Setup Interactions, Network Monitor & Back Button
         setupUIInteractions()
-
-        // 8. Setup Network Monitoring & Back Navigation
         setupNetworkMonitoring()
         setupBackNavigation()
 
-        // 9. Initial Status Card Sync
-        updateStatusCards()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        updateStatusCards()
+        // 8. Request Notification Permission if needed
+        requestNotificationPermissionIfNeeded()
     }
 
     // ==========================================
-    // Native Navigation & Tab View Control
+    // Native Popup & Profile/View Selectors
     // ==========================================
-    private fun setupNativeNavigation() {
-        // Bottom Navigation listener
-        binding.bottomNavigation.setOnItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.nav_dashboard -> {
-                    showDashboardView()
-                    true
+    private fun setupNativePopupControls() {
+        // Load saved preferences
+        activeProfile = sharedPreferences.getString(KEY_PROFILE, PROFILE_DEFAULT) ?: PROFILE_DEFAULT
+        activeView = sharedPreferences.getString(KEY_VIEW, VIEW_WEATHER) ?: VIEW_WEATHER
+
+        updateProfileSelectionUI(activeProfile)
+        updateViewSelectionUI(activeView)
+
+        // FAB Menu button click toggle
+        binding.fabMenu.setOnClickListener {
+            togglePopupOverlay()
+        }
+
+        // Scrim click to dismiss popup
+        binding.popupScrim.setOnClickListener {
+            hidePopupOverlay()
+        }
+
+        // Close button click to dismiss
+        binding.btnClosePopup.setOnClickListener {
+            hidePopupOverlay()
+        }
+
+        // Profile Option Button Click Listeners
+        val profileMap = mapOf(
+            PROFILE_DEFAULT to binding.btnProfileDefault,
+            PROFILE_TRAVELLER to binding.btnProfileTraveller,
+            PROFILE_FARMER to binding.btnProfileFarmer,
+            PROFILE_CUSTOM to binding.btnProfileCustom
+        )
+
+        profileMap.forEach { (profileKey, button) ->
+            button.setOnClickListener {
+                selectProfile(profileKey)
+            }
+        }
+
+        // View Option Button Click Listeners
+        val viewMap = mapOf(
+            VIEW_WEATHER to binding.btnViewWeather,
+            VIEW_HEAT_HEALTH to binding.btnViewHeatHealth,
+            VIEW_MAP to binding.btnViewMap
+        )
+
+        viewMap.forEach { (viewKey, button) ->
+            button.setOnClickListener {
+                selectView(viewKey)
+            }
+        }
+    }
+
+    private fun togglePopupOverlay() {
+        if (binding.popupOverlay.visibility == View.VISIBLE) {
+            hidePopupOverlay()
+        } else {
+            showPopupOverlay()
+        }
+    }
+
+    private fun showPopupOverlay() {
+        binding.popupOverlay.visibility = View.VISIBLE
+        binding.popupOverlay.alpha = 0f
+        binding.popupOverlay.animate()
+            .alpha(1f)
+            .setDuration(200)
+            .start()
+    }
+
+    private fun hidePopupOverlay() {
+        if (binding.popupOverlay.visibility == View.VISIBLE) {
+            binding.popupOverlay.animate()
+                .alpha(0f)
+                .setDuration(150)
+                .withEndAction {
+                    binding.popupOverlay.visibility = View.GONE
+                    binding.popupOverlay.alpha = 1f
                 }
-                R.id.nav_web -> {
-                    showWebViewContainer()
-                    true
-                }
-                else -> false
-            }
-        }
-
-        // Hero Card "Launch Web App" button
-        binding.btnLaunchWeb.setOnClickListener {
-            binding.bottomNavigation.selectedItemId = R.id.nav_web
-        }
-
-        // Toolbar Quick Refresh Button
-        binding.btnToolbarRefresh.setOnClickListener {
-            if (binding.webViewContainer.visibility == View.VISIBLE) {
-                if (networkMonitor.isOnline()) {
-                    binding.errorContainer.visibility = View.GONE
-                    binding.webView.reload()
-                } else {
-                    Toast.makeText(this, getString(R.string.check_connection), Toast.LENGTH_SHORT).show()
-                }
-            } else {
-                updateStatusCards()
-                Toast.makeText(this, "Dashboard refreshed", Toast.LENGTH_SHORT).show()
-            }
+                .start()
         }
     }
 
-    private fun showDashboardView() {
-        binding.dashboardContainer.visibility = View.VISIBLE
-        binding.webViewContainer.visibility = View.GONE
-        binding.tvToolbarSubtitle.text = getString(R.string.dashboard_title)
-        updateStatusCards()
+    private fun selectProfile(profile: String) {
+        activeProfile = profile
+        sharedPreferences.edit().putString(KEY_PROFILE, profile).apply()
+        updateProfileSelectionUI(profile)
+
+        val profileName = when (profile) {
+            PROFILE_TRAVELLER -> "Traveller"
+            PROFILE_FARMER -> "Farmer"
+            PROFILE_CUSTOM -> "Custom"
+            else -> "Default"
+        }
+        Toast.makeText(this, "Profile set to: $profileName", Toast.LENGTH_SHORT).show()
     }
 
-    private fun showWebViewContainer() {
-        binding.dashboardContainer.visibility = View.GONE
-        binding.webViewContainer.visibility = View.VISIBLE
-        binding.tvToolbarSubtitle.text = getString(R.string.tab_web)
+    private fun selectView(view: String) {
+        activeView = view
+        sharedPreferences.edit().putString(KEY_VIEW, view).apply()
+        updateViewSelectionUI(view)
 
-        if (!isWebViewLoaded) {
-            loadInitialWebUrl()
+        val viewName = when (view) {
+            VIEW_HEAT_HEALTH -> "Heat Health"
+            VIEW_MAP -> "Map"
+            else -> "Weather"
+        }
+        Toast.makeText(this, "View set to: $viewName", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateProfileSelectionUI(selectedProfile: String) {
+        val profiles = mapOf(
+            PROFILE_DEFAULT to binding.btnProfileDefault,
+            PROFILE_TRAVELLER to binding.btnProfileTraveller,
+            PROFILE_FARMER to binding.btnProfileFarmer,
+            PROFILE_CUSTOM to binding.btnProfileCustom
+        )
+
+        profiles.forEach { (key, button) ->
+            styleOptionButton(button, isSelected = (key == selectedProfile))
         }
     }
 
-    private fun loadInitialWebUrl() {
-        if (networkMonitor.isOnline()) {
-            binding.loadingContainer.visibility = View.VISIBLE
-            binding.webView.loadUrl(BuildConfig.MAUSAM_WEB_URL)
-            isWebViewLoaded = true
+    private fun updateViewSelectionUI(selectedView: String) {
+        val views = mapOf(
+            VIEW_WEATHER to binding.btnViewWeather,
+            VIEW_HEAT_HEALTH to binding.btnViewHeatHealth,
+            VIEW_MAP to binding.btnViewMap
+        )
+
+        views.forEach { (key, button) ->
+            styleOptionButton(button, isSelected = (key == selectedView))
+        }
+    }
+
+    private fun styleOptionButton(button: MaterialButton, isSelected: Boolean) {
+        if (isSelected) {
+            button.setBackgroundColor(ContextCompat.getColor(this, R.color.brand_primary))
+            button.setTextColor(ContextCompat.getColor(this, R.color.surface_light))
+            button.strokeWidth = 0
         } else {
-            showNetworkError("No Internet Connection")
+            button.setBackgroundColor(ContextCompat.getColor(this, R.color.surface_light))
+            button.setTextColor(ContextCompat.getColor(this, R.color.text_primary))
+            button.strokeColor = ContextCompat.getColorStateList(this, R.color.card_stroke)
+            button.strokeWidth = 2
         }
     }
 
     // ==========================================
-    // Working UI Toggles Implementation
-    // ==========================================
-    private fun setupNativeToggles() {
-        // 1. Desktop Site Mode Toggle
-        val isDesktop = sharedPreferences.getBoolean(KEY_DESKTOP_MODE, false)
-        binding.switchDesktopMode.isChecked = isDesktop
-        applyDesktopMode(isDesktop)
-
-        binding.switchDesktopMode.setOnCheckedChangeListener { _, isChecked ->
-            sharedPreferences.edit().putBoolean(KEY_DESKTOP_MODE, isChecked).apply()
-            applyDesktopMode(isChecked)
-            val msg = if (isChecked) "Desktop mode enabled" else "Mobile mode enabled"
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-            if (isWebViewLoaded) {
-                binding.webView.reload()
-            }
-        }
-
-        // 2. Data Saver Mode Toggle
-        val isDataSaver = sharedPreferences.getBoolean(KEY_DATA_SAVER, false)
-        binding.switchDataSaver.isChecked = isDataSaver
-        applyDataSaverMode(isDataSaver)
-
-        binding.switchDataSaver.setOnCheckedChangeListener { _, isChecked ->
-            sharedPreferences.edit().putBoolean(KEY_DATA_SAVER, isChecked).apply()
-            applyDataSaverMode(isChecked)
-            val msg = if (isChecked) "Data Saver enabled" else "Data Saver disabled"
-            Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
-        }
-
-        // 3. Severe Weather Push Alerts Toggle
-        val isPushAlerts = sharedPreferences.getBoolean(KEY_PUSH_ALERTS, true)
-        binding.switchPushAlerts.isChecked = isPushAlerts
-
-        binding.switchPushAlerts.setOnCheckedChangeListener { _, isChecked ->
-            sharedPreferences.edit().putBoolean(KEY_PUSH_ALERTS, isChecked).apply()
-            if (isChecked) {
-                requestNotificationPermissionIfNeeded()
-                Toast.makeText(this, "Severe weather alerts enabled", Toast.LENGTH_SHORT).show()
-            } else {
-                Toast.makeText(this, "Severe weather alerts disabled", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    private fun applyDesktopMode(enabled: Boolean) {
-        binding.webView.settings.userAgentString = if (enabled) DESKTOP_USER_AGENT else null
-    }
-
-    private fun applyDataSaverMode(enabled: Boolean) {
-        val settings = binding.webView.settings
-        if (enabled) {
-            settings.loadsImagesAutomatically = false
-            settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
-        } else {
-            settings.loadsImagesAutomatically = true
-            settings.cacheMode = WebSettings.LOAD_DEFAULT
-        }
-    }
-
-    // ==========================================
-    // Real-Time Status Card Updater
-    // ==========================================
-    private fun updateStatusCards() {
-        // 1. Network Status Card
-        if (networkMonitor.isOnline()) {
-            binding.chipNetworkStatus.text = getString(R.string.status_online)
-            binding.chipNetworkStatus.setBackgroundColor(ContextCompat.getColor(this, R.color.status_green_bg))
-            binding.chipNetworkStatus.setTextColor(ContextCompat.getColor(this, R.color.status_green_text))
-            binding.tvNetworkDetail.text = "Internet Connection Active"
-        } else {
-            binding.chipNetworkStatus.text = getString(R.string.status_offline)
-            binding.chipNetworkStatus.setBackgroundColor(ContextCompat.getColor(this, R.color.status_red_bg))
-            binding.chipNetworkStatus.setTextColor(ContextCompat.getColor(this, R.color.status_red_text))
-            binding.tvNetworkDetail.text = "No Connection Available"
-        }
-
-        // 2. Location Permission Card
-        if (PermissionUtils.hasLocationPermission(this)) {
-            binding.tvLocationStatusDesc.text = getString(R.string.perm_location_granted)
-            binding.tvLocationStatusDesc.setTextColor(ContextCompat.getColor(this, R.color.status_green_text))
-            binding.btnGrantLocation.visibility = View.GONE
-        } else {
-            binding.tvLocationStatusDesc.text = getString(R.string.perm_location_denied)
-            binding.tvLocationStatusDesc.setTextColor(ContextCompat.getColor(this, R.color.status_amber_text))
-            binding.btnGrantLocation.visibility = View.VISIBLE
-            binding.btnGrantLocation.setOnClickListener { showLocationRationaleDialog() }
-        }
-
-        // 3. Notification Permission Card
-        if (PermissionUtils.hasNotificationPermission(this)) {
-            binding.tvNotifStatusDesc.text = getString(R.string.perm_notifications_granted)
-            binding.tvNotifStatusDesc.setTextColor(ContextCompat.getColor(this, R.color.status_green_text))
-            binding.btnEnableNotifications.visibility = View.GONE
-        } else {
-            binding.tvNotifStatusDesc.text = getString(R.string.perm_notifications_denied)
-            binding.tvNotifStatusDesc.setTextColor(ContextCompat.getColor(this, R.color.status_amber_text))
-            binding.btnEnableNotifications.visibility = View.VISIBLE
-            binding.btnEnableNotifications.setOnClickListener { requestNotificationPermissionIfNeeded() }
-        }
-    }
-
-    // ==========================================
-    // WebView Configuration & Callbacks
+    // WebView Setup & Handlers
     // ==========================================
     private fun setupWebView(savedInstanceState: Bundle?) {
         val webView = binding.webView
@@ -361,7 +342,13 @@ class MainActivity : AppCompatActivity() {
         // Restore state or load main URL
         if (savedInstanceState != null) {
             webView.restoreState(savedInstanceState)
-            isWebViewLoaded = true
+        } else {
+            if (networkMonitor.isOnline()) {
+                binding.loadingContainer.visibility = View.VISIBLE
+                webView.loadUrl(BuildConfig.MAUSAM_WEB_URL)
+            } else {
+                showNetworkError("No Internet Connection")
+            }
         }
     }
 
@@ -382,7 +369,6 @@ class MainActivity : AppCompatActivity() {
                 binding.errorContainer.visibility = View.GONE
                 binding.loadingContainer.visibility = View.VISIBLE
                 binding.webView.loadUrl(BuildConfig.MAUSAM_WEB_URL)
-                isWebViewLoaded = true
             } else {
                 Toast.makeText(this, getString(R.string.check_connection), Toast.LENGTH_SHORT).show()
             }
@@ -392,13 +378,10 @@ class MainActivity : AppCompatActivity() {
     private fun setupNetworkMonitoring() {
         networkMonitor.startMonitoring { isOnline ->
             runOnUiThread {
-                updateStatusCards()
                 if (isOnline && binding.errorContainer.visibility == View.VISIBLE) {
                     binding.errorContainer.visibility = View.GONE
-                    if (binding.webViewContainer.visibility == View.VISIBLE) {
-                        binding.loadingContainer.visibility = View.VISIBLE
-                        binding.webView.reload()
-                    }
+                    binding.loadingContainer.visibility = View.VISIBLE
+                    binding.webView.reload()
                 }
             }
         }
@@ -407,13 +390,15 @@ class MainActivity : AppCompatActivity() {
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (binding.webViewContainer.visibility == View.VISIBLE) {
-                    if (binding.webView.canGoBack()) {
-                        binding.webView.goBack()
-                    } else {
-                        // Transition back to native dashboard from web view
-                        binding.bottomNavigation.selectedItemId = R.id.nav_dashboard
-                    }
+                // 1. If popup overlay is open, close popup first
+                if (binding.popupOverlay.visibility == View.VISIBLE) {
+                    hidePopupOverlay()
+                    return
+                }
+
+                // 2. Otherwise navigate back in WebView history
+                if (binding.webView.canGoBack()) {
+                    binding.webView.goBack()
                 } else {
                     showExitConfirmationDialog()
                 }
@@ -475,7 +460,6 @@ class MainActivity : AppCompatActivity() {
         }
         pendingGeoOrigin = null
         pendingGeoCallback = null
-        updateStatusCards()
     }
 
     private fun denyGeolocationAccess() {
@@ -486,7 +470,6 @@ class MainActivity : AppCompatActivity() {
         }
         pendingGeoOrigin = null
         pendingGeoCallback = null
-        updateStatusCards()
     }
 
     private fun checkGpsService() {
@@ -527,12 +510,7 @@ class MainActivity : AppCompatActivity() {
 
         notificationPermissionLauncher = registerForActivityResult(
             ActivityResultContracts.RequestPermission()
-        ) { isGranted ->
-            updateStatusCards()
-            if (isGranted) {
-                Toast.makeText(this, "Notifications enabled", Toast.LENGTH_SHORT).show()
-            }
-        }
+        ) { /* Granted or denied handling */ }
     }
 
     private fun showSettingsDialog() {
