@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">MAUSAM+</string>
+    <string name="app_subtitle">Personalized Weather &amp; Heat-Health Intelligence</string>
+    <string name="loading_text">Connecting to MAUSAM+...</string>
+    <string name="unable_to_connect">Unable to connect to MAUSAM+</string>
+    <string name="check_connection">Please check your internet connection and try again.</string>
+    <string name="retry">Retry</string>
+
+    <!-- Dialogs -->
+    <string name="exit_title">Exit MAUSAM+?</string>
+    <string name="exit_message">Are you sure you want to close the application?</string>
+    <string name="exit_confirm">Exit</string>
+    <string name="cancel">Cancel</string>
+    <string name="settings">Settings</string>
+
+    <!-- Location Rationale -->
+    <string name="location_rationale_title">Location Access Required</string>
+    <string name="location_rationale_message">MAUSAM+ requires location access to deliver hyper-local weather forecasts, heat wave alerts, and local air quality intelligence. Your location is strictly used for MAUSAM+ services and never shared with third parties.</string>
+
+    <string name="location_disabled_title">Location Services Disabled</string>
+    <string name="location_disabled_message">Please turn on Location Services (GPS) in your device settings to view local weather data.</string>
+
+    <string name="location_denied_permanent">Location permission is required for hyper-local weather alerts. Please enable it in App Settings.</string>
+
+    <!-- Notification Channels -->
+    <string name="channel_weather_name">Weather &amp; Severe Storm Alerts</string>
+    <string name="channel_weather_desc">High priority alerts for dangerous weather conditions, heavy rainfall, and storms.</string>
+    <string name="channel_heat_name">Heat Stress &amp; Health Alerts</string>
+    <string name="channel_heat_desc">Real-time alerts for extreme heatwaves, Wet Bulb Globe Temperature (WBGT) warnings, and health safety tips.</string>
+    <string name="channel_general_name">MAUSAM+ Updates</string>
+    <string name="channel_general_desc">General updates and notifications from MAUSAM+.</string>
+</resources>

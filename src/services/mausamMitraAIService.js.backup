@@ -1,0 +1,127 @@
+/**
+ * MAUSAM MITRA AI Service
+ * Conversational AI weather and heat-health assistant using real meteorological context.
+ */
+
+import { weatherService } from './weatherService';
+import { airQualityService } from './airQualityService';
+import { calculateHeatIndex, calculateWBGT, calculateUTCI } from './heatStressService';
+import { evaluateHeatRiskLevel } from '../config/heatRiskConfig';
+import { locationService } from './locationService';
+
+export class MausamMitraAIService {
+  async queryMausamMitra({ question, location, language = 'en', history = [] }) {
+    console.log("[AI] Send clicked");
+    console.log("[AI] Message:", question);
+    console.log("[AI] Starting request");
+
+    const loc = location || locationService.getCurrentLocation();
+    const currentWeather = weatherService.getWeather();
+    const currentAQI = airQualityService.getAQI();
+
+    const temp = currentWeather?.temp ?? 35;
+    const humidity = currentWeather?.humidity ?? 45;
+    const windSpeed = currentWeather?.windSpeed ?? 12;
+    const solarRad = currentWeather?.solarRadiation ?? 750;
+
+    const heatIndex = calculateHeatIndex(temp, humidity);
+    const wbgt = calculateWBGT(temp, humidity, windSpeed, solarRad);
+    const utci = calculateUTCI(temp, humidity, windSpeed);
+    const riskLevel = evaluateHeatRiskLevel(wbgt, heatIndex, temp);
+
+    const payload = {
+      message: question,
+      language: language,
+      location: {
+        latitude: loc?.latitude,
+        longitude: loc?.longitude,
+        city: loc?.city || 'Selected Location',
+        state: loc?.state || loc?.country || ''
+      },
+      weather: {
+        temperature: temp,
+        apparentTemperature: currentWeather?.feelsLike ?? heatIndex ?? temp,
+        humidity: humidity,
+        windSpeed: windSpeed,
+        condition: currentWeather?.condition || 'Clear Sky'
+      },
+      airQuality: {
+        aqi: currentAQI?.aqi ?? 85,
+        pm25: currentAQI?.pm25 ?? 28,
+        pm10: currentAQI?.pm10 ?? 65
+      },
+      heat: {
+        heatIndex: heatIndex,
+        wbgt: wbgt,
+        utci: utci,
+        riskLevel: riskLevel?.name || riskLevel?.code || 'NORMAL'
+      }
+    };
+
+    try {
+      const response = await fetch('/api/chat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      console.log("[AI] Response status:", response.status);
+
+      if (!response.ok) {
+        throw new Error(`AI request failed: HTTP ${response.status}`);
+      }
+
+      const data = await response.json();
+      console.log("[AI] Response:", data);
+
+      return {
+        answer: data.response || "I couldn't process the response. Please try again.",
+        evidence: data.evidence || {
+          locationName: `${payload.location.city}, ${payload.location.state}`,
+          temperature: `${temp}°C`,
+          feelsLike: `${payload.weather.apparentTemperature}°C`,
+          humidity: `${humidity}%`,
+          windSpeed: `${windSpeed} km/h`,
+          aqi: `${payload.airQuality.aqi}`,
+          wbgt: wbgt !== null ? `${wbgt}°C` : 'N/A',
+          uvIndex: `${currentWeather?.uvIndex ?? 9}`,
+          heatRisk: riskLevel.name
+        },
+        timestamp: Date.now()
+      };
+    } catch (error) {
+      console.error("[AI] Error:", error);
+      throw error;
+    }
+  }
+}
+
+export const mausamMitraAIService = new MausamMitraAIService();
+�ें।`
+        : language === 'mr'
+        ? isExtreme 
+          ? `सध्याचा उष्मा ताण धोका ${riskLevel.name} आहे. दुपारच्या वेळी जास्त कष्टाची कामे टाळा.` 
+          : `सध्या बाहेर काम करणे सुरक्षित आहे: तापमान ${evidence.temperature} आहे. नियमित पाणी प्या.`
+        : isExtreme 
+          ? `Outdoor physical labor is NOT RECOMMENDED currently in ${evidence.locationName} due to ${riskLevel.name} conditions (Estimated WBGT ${evidence.wbgt}). Take mandatory shaded breaks.`
+          : `Outdoor physical work is manageable currently in ${evidence.locationName}: Temperature is ${evidence.temperature} and Heat Risk is ${riskLevel.name}. Maintain hydration.`;
+    } else {
+      answerText = language === 'hi'
+        ? `${evidence.locationName} में वर्तमान तापमान ${evidence.temperature} (महसूस ${evidence.feelsLike}) है। मौसम ${evidence.condition}, आर्द्रता ${evidence.humidity}, और AQI ${evidence.aqi} है।`
+        : language === 'mr'
+        ? `${evidence.locationName} मध्ये सध्याचे तापमान ${evidence.temperature} (जाणवणारा ${evidence.feelsLike}) आहे. हवामान ${evidence.condition} आणि हवेची गुणवत्ता ${evidence.aqi} आहे.`
+        : `Current conditions in ${evidence.locationName}: Temperature is ${evidence.temperature} (feels like ${evidence.feelsLike}), condition is ${evidence.condition}, humidity is ${evidence.humidity}, AQI is ${evidence.aqi}, and Heat Risk is ${riskLevel.name}.`;
+    }
+
+    return {
+      answer: answerText,
+      evidence: evidence,
+      language: language,
+      timestamp: Date.now(),
+    };
+  }
+}
+
+export const mausamMitraAIService = new MausamMitraAIService();
