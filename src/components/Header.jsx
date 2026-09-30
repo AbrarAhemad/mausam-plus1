@@ -103,14 +103,7 @@ export default function Header({
               <span className="hidden md:inline">{t.profileOrder || 'Profile Order'}</span>
             </button>
 
-            {/* Diagnostics Monitor */}
-            <button
-              onClick={onOpenDiagnostics}
-              className="p-1.5 bg-white border border-[#DCEAF3] hover:bg-[#F4F9FD] text-[#667085] hover:text-[#2196D3] rounded-xl text-xs font-semibold shadow-sm transition-all"
-              title="API Data Diagnostics"
-            >
-              <Activity className="w-4 h-4 text-[#2E9B68]" />
-            </button>
+            
 
             {/* Language Switcher */}
             <div className="flex items-center bg-[#F4F9FD] border border-[#DCEAF3] rounded-xl p-0.5">
