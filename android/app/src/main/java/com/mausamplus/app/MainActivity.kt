@@ -140,11 +140,6 @@ class MainActivity : AppCompatActivity() {
         updateProfileSelectionUI(activeProfile)
         updateViewSelectionUI(activeView)
 
-        // Top Toolbar Menu button click toggle
-        binding.btnMenu.setOnClickListener {
-            togglePopupOverlay()
-        }
-
         // Scrim click to dismiss popup
         binding.popupScrim.setOnClickListener {
             hidePopupOverlay()
@@ -183,11 +178,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun togglePopupOverlay() {
-        if (binding.popupOverlay.visibility == View.VISIBLE) {
-            hidePopupOverlay()
-        } else {
-            showPopupOverlay()
+    inner class AndroidBridge {
+        @android.webkit.JavascriptInterface
+        fun openControls() {
+            runOnUiThread {
+                showPopupOverlay()
+            }
         }
     }
 
@@ -210,6 +206,14 @@ class MainActivity : AppCompatActivity() {
                     binding.popupOverlay.alpha = 1f
                 }
                 .start()
+        }
+    }
+
+    private fun togglePopupOverlay() {
+        if (binding.popupOverlay.visibility == View.VISIBLE) {
+            hidePopupOverlay()
+        } else {
+            showPopupOverlay()
         }
     }
 
@@ -292,25 +296,126 @@ class MainActivity : AppCompatActivity() {
     private fun injectHideWebsiteControlsScript() {
         val jsCssScript = """
             (function() {
-                var styleId = 'android-hide-nav-style';
-                if (!document.getElementById(styleId)) {
-                    var style = document.createElement('style');
-                    style.id = styleId;
-                    style.innerHTML = 'header div.mt-3.pt-2-5, header div[class*="border-t"][class*="flex-col"], header div[class*="border-t"][class*="justify-between"] { display: none !important; }';
-                    (document.head || document.documentElement).appendChild(style);
-                }
-                
-                if (!window.androidNavObserver) {
-                    window.androidNavObserver = new MutationObserver(function() {
-                        var lowerNav = document.querySelector('header div.mt-3.pt-2-5') || document.querySelector('header div[class*="border-t"][class*="flex-col"]');
-                        if (lowerNav && lowerNav.style.display !== 'none') {
-                            lowerNav.style.setProperty('display', 'none', 'important');
-                        }
-                    });
-                    var header = document.querySelector('header');
-                    if (header) {
-                        window.androidNavObserver.observe(header, { childList: true, subtree: true });
+                try {
+                    var styleId = 'android-apk-clean-style';
+                    if (!document.getElementById(styleId)) {
+                        var style = document.createElement('style');
+                        style.id = styleId;
+                        style.innerHTML = `
+                            /* Hide lower nav tabs and profiles bar from header */
+                            header nav,
+                            header div.mt-3.pt-2-5, 
+                            header div[class*="border-t"], 
+                            header div[class*="border-t"][class*="flex-col"], 
+                            header div[class*="border-t"][class*="justify-between"] { 
+                                display: none !important; 
+                            }
+                            
+                            /* Hide top Controls button if present */
+                            #top-controls-btn {
+                                display: none !important;
+                            }
+
+                            /* Hide App APK download link */
+                            a[href*="mausam-plus.apk"] { 
+                                display: none !important; 
+                            }
+
+                            /* Hide API Diagnostics button in Android APK */
+                            header button[title*="Diagnostics"], 
+                            header button[title*="API"] { 
+                                display: none !important; 
+                            }
+                            
+                            /* Hide website footer */
+                            footer { 
+                                display: none !important; 
+                            }
+                        `;
+                        (document.head || document.documentElement).appendChild(style);
                     }
+                    
+                    function cleanAndAdjustUI() {
+                        try {
+                            // 1. Hide top MAUSAM MITRA AI button under header logo
+                            var allButtons = document.querySelectorAll('header button, header a');
+                            allButtons.forEach(function(btn) {
+                                if (btn.textContent && (btn.textContent.includes('MAUSAM MITRA') || btn.textContent.includes('MITRA AI'))) {
+                                    btn.style.setProperty('display', 'none', 'important');
+                                }
+                            });
+
+                            // 2. Disable tap event on MAUSAM+ logo so it does nothing
+                            var brandDiv = document.querySelector('header div[class*="flex items-center gap-3"]') || 
+                                           document.querySelector('header a[href="/"]') ||
+                                           document.querySelector('header div[class*="cursor-pointer"]');
+                            if (brandDiv) {
+                                brandDiv.style.pointerEvents = 'none';
+                            }
+
+                            // 3. Move GPS/location section directly below the header element
+                            var headerElement = document.querySelector('header');
+                            if (headerElement && headerElement.parentNode) {
+                                var gpsCandidates = document.querySelectorAll('div, section, article');
+                                var gpsSection = null;
+                                for (var i = 0; i < gpsCandidates.length; i++) {
+                                    var el = gpsCandidates[i];
+                                    var txt = el.textContent || '';
+                                    if (txt.includes('Viewing') || txt.includes('Refresh GPS') || txt.includes('Search city')) {
+                                        var candidate = el;
+                                        while (candidate.parentElement && candidate.parentElement !== document.body && candidate.parentElement.tagName !== 'HEADER' && candidate.parentElement.tagName !== 'MAIN') {
+                                            candidate = candidate.parentElement;
+                                        }
+                                        if (candidate !== headerElement && !candidate.contains(headerElement)) {
+                                            gpsSection = candidate;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (gpsSection && gpsSection.parentNode && headerElement.nextSibling !== gpsSection) {
+                                    headerElement.parentNode.insertBefore(gpsSection, headerElement.nextSibling);
+                                }
+                            }
+
+                            // 4. Restore purple Controls button directly below Header row on the LEFT side
+                            if (!document.getElementById('android-controls-btn-wrapper')) {
+                                var headerEl = document.querySelector('header');
+                                if (headerEl && headerEl.parentNode) {
+                                    var btnWrapper = document.createElement('div');
+                                    btnWrapper.id = 'android-controls-btn-wrapper';
+                                    btnWrapper.style.cssText = 'padding: 10px 16px 6px 16px; background-color: transparent; text-align: left; box-sizing: border-box; width: 100%;';
+                                    
+                                    var btn = document.createElement('button');
+                                    btn.id = 'android-controls-btn';
+                                    btn.type = 'button';
+                                    btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-right:6px;vertical-align:middle;"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path><circle cx="12" cy="12" r="3"></circle></svg><span style="vertical-align:middle;">Controls</span>';
+                                    btn.style.cssText = 'display: inline-flex; align-items: center; background: linear-gradient(135deg, #863BFF 0%, #6C2BD9 100%); color: #FFFFFF; font-weight: 700; font-size: 14px; padding: 9px 20px; border-radius: 24px; border: none; cursor: pointer; box-shadow: 0 4px 12px rgba(134,59,255,0.3); font-family: system-ui, -apple-system, sans-serif;';
+                                    
+                                    btn.onclick = function() {
+                                        if (window.AndroidBridge && window.AndroidBridge.openControls) {
+                                            window.AndroidBridge.openControls();
+                                        }
+                                    };
+                                    
+                                    btnWrapper.appendChild(btn);
+                                    headerEl.parentNode.insertBefore(btnWrapper, headerEl.nextSibling);
+                                }
+                            }
+                        } catch(e) {
+                            console.error('cleanAndAdjustUI error:', e);
+                        }
+                    }
+
+                    cleanAndAdjustUI();
+
+                    if (!window.androidCleanObserver) {
+                        window.androidCleanObserver = new MutationObserver(function() {
+                            cleanAndAdjustUI();
+                        });
+                        window.androidCleanObserver.observe(document.body, { childList: true, subtree: true });
+                    }
+                } catch(err) {
+                    console.error('injectHideWebsiteControlsScript error:', err);
                 }
             })();
         """.trimIndent()
@@ -411,6 +516,9 @@ class MainActivity : AppCompatActivity() {
         val cookieManager = CookieManager.getInstance()
         cookieManager.setAcceptCookie(true)
         cookieManager.setAcceptThirdPartyCookies(webView, true)
+
+        // Add JavascriptInterface for native Controls popup bridge
+        webView.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
 
         // Setup Clients
         webView.webViewClient = MausamWebViewClient(
